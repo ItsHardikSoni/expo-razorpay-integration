@@ -1,78 +1,163 @@
-const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+
 const express = require('express');
+const cors = require('cors');
+const dotenv = require('dotenv');
 const Razorpay = require('razorpay');
-const { config } = require('dotenv');
-const { verifyPaymentSignature } = require('./payment-signature');
+const crypto = require('crypto');
 
-config({ path: path.join(__dirname, '.env') });
+dotenv.config();
 
-const { PORT = '3000', RAZORPAY_KEY_ID: keyId, RAZORPAY_KEY_SECRET: keySecret } = process.env;
-
-if (!keyId || !keySecret) {
-  throw new Error('Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in backend/.env.');
-}
-
-const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
 const app = express();
 
-app.use(express.json({ limit: '10kb' }));
+app.use(cors());
+app.use(express.json());
 
-app.get('/health', (_request, response) => {
-  response.json({ status: 'ok' });
+const PORT = process.env.PORT || 5000;
+
+if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+  throw new Error('Missing Razorpay API credentials in backend/.env');
+}
+
+const razorpay = new Razorpay({
+  key_id: process.env.RAZORPAY_KEY_ID,
+  key_secret: process.env.RAZORPAY_KEY_SECRET,
 });
 
-app.post('/api/orders', async (_request, response) => {
+// Demo product price: ₹499
+const PRODUCT_AMOUNT = 49900;
+
+// Demo-only order storage.
+// Use a persistent database in production.
+const createdOrders = new Map();
+
+app.get('/api/health', (req, res) => {
+  res.json({
+    success: true,
+    message: 'Razorpay backend is running',
+  });
+});
+
+// Create Razorpay order
+app.post('/api/payments/create-order', async (req, res) => {
   try {
     const order = await razorpay.orders.create({
-      amount: 49900,
+      amount: PRODUCT_AMOUNT,
       currency: 'INR',
-      receipt: `demo_${randomUUID().replaceAll('-', '')}`,
+      receipt: `receipt_${Date.now()}`,
     });
 
-    response.json({
+    createdOrders.set(order.id, {
+      amount: order.amount,
+      currency: order.currency,
+    });
+
+    res.json({
+      success: true,
       orderId: order.id,
       amount: order.amount,
       currency: order.currency,
-      keyId,
+      keyId: process.env.RAZORPAY_KEY_ID,
     });
   } catch (error) {
-    console.error('Unable to create Razorpay order:', error);
-    response.status(502).json({ error: 'Unable to create a payment order.' });
-  }
-});
-
-app.post('/api/payments/verify', (request, response) => {
-  const { orderId, paymentId, signature } = request.body ?? {};
-
-  if (
-    typeof orderId !== 'string' ||
-    typeof paymentId !== 'string' ||
-    typeof signature !== 'string' ||
-    !orderId.trim() ||
-    !paymentId.trim() ||
-    orderId.length > 100 ||
-    paymentId.length > 100
-  ) {
-    response.status(400).json({ error: 'Order ID, payment ID, and signature are required.' });
-    return;
-  }
-
-  const verified = verifyPaymentSignature({
-    orderId,
-    paymentId,
-    signature,
-    secret: keySecret,
+  console.error('Razorpay order creation error:', {
+    message: error.message,
+    statusCode: error.statusCode,
+    code: error.error?.code,
+    description: error.error?.description,
+    field: error.error?.field,
   });
 
-  if (!verified) {
-    response.status(400).json({ error: 'Payment signature verification failed.' });
-    return;
-  }
-
-  response.json({ verified: true, paymentId });
+  res.status(500).json({
+    success: false,
+    message:
+      error.error?.description ||
+      error.message ||
+      'Unable to create payment order',
+  });
+}
 });
 
-app.listen(Number(PORT), '0.0.0.0', () => {
-  console.info(`Razorpay demo API listening on port ${PORT}`);
+// Verify Razorpay payment signature
+app.post('/api/payments/verify', async (req, res) => {
+  try {
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+    } = req.body;
+
+    if (
+      !razorpay_order_id ||
+      !razorpay_payment_id ||
+      !razorpay_signature
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Missing payment verification details',
+      });
+    }
+
+    const order = createdOrders.get(razorpay_order_id);
+
+    if (!order) {
+      return res.status(400).json({
+        success: false,
+        message: 'Order not found or expired',
+      });
+    }
+
+    const expectedSignature = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+
+    const expected = Buffer.from(expectedSignature, 'hex');
+    const received = Buffer.from(razorpay_signature, 'hex');
+
+    if (
+      received.length !== expected.length ||
+      !crypto.timingSafeEqual(expected, received)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment signature verification failed',
+      });
+    }
+
+    // Verify the payment belongs to this order.
+    const payment = await razorpay.payments.fetch(
+      razorpay_payment_id
+    );
+
+    if (
+      payment.order_id !== razorpay_order_id ||
+      payment.amount !== order.amount ||
+      payment.currency !== order.currency
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment details do not match the order',
+      });
+    }
+
+    res.json({
+      success: true,
+      verified: true,
+      paymentId: razorpay_payment_id,
+      orderId: razorpay_order_id,
+      paymentStatus: payment.status,
+      message: 'Payment signature verified successfully',
+    });
+  } catch (error) {
+    console.error('Verification failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Payment verification failed',
+    });
+  }
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Razorpay backend running on port ${PORT}`);
 });
