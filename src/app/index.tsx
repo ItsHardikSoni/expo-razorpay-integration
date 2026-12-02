@@ -1,98 +1,299 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+
+import { useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+const PRODUCT = {
+  name: 'Razorpay Integration Demo',
+  description: 'React Native Expo payment demonstration',
+  price: 499,
+};
 
 export default function HomeScreen() {
+  const [loading, setLoading] = useState(false);
+
+  const handlePayment = () => {
+    if (loading) return;
+
+    Alert.alert(
+      'Payment integration',
+      'Razorpay checkout will be connected after setting up the Node.js backend.'
+    );
+  };
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.logo}>R</Text>
+          <Text style={styles.brand}>Razorpay Demo</Text>
+        </View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        <View style={styles.hero}>
+          <Text style={styles.eyebrow}>PAYMENT GATEWAY DEMO</Text>
+          <Text style={styles.title}>Simple. Secure. Payments.</Text>
+          <Text style={styles.subtitle}>
+            Learn how to integrate Razorpay into your React Native Expo app.
+          </Text>
+        </View>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+        <View style={styles.card}>
+          <View style={styles.productIcon}>
+            <Text style={styles.productEmoji}>📱</Text>
+          </View>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+          <Text style={styles.productTitle}>{PRODUCT.name}</Text>
+          <Text style={styles.description}>{PRODUCT.description}</Text>
+
+          <View style={styles.divider} />
+
+          <View style={styles.priceRow}>
+            <Text style={styles.muted}>Product amount</Text>
+            <Text style={styles.price}>₹{PRODUCT.price.toFixed(2)}</Text>
+          </View>
+
+          <View style={styles.priceRow}>
+            <Text style={styles.muted}>Taxes</Text>
+            <Text style={styles.price}>₹0.00</Text>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.priceRow}>
+            <Text style={styles.totalLabel}>Total payable</Text>
+            <Text style={styles.total}>₹{PRODUCT.price.toFixed(2)}</Text>
+          </View>
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.payButton,
+              pressed && styles.pressed,
+              loading && styles.disabled,
+            ]}
+            onPress={handlePayment}
+            disabled={loading}
+          >
+            <Text style={styles.payButtonText}>
+              {loading ? 'Processing...' : 'Pay ₹499'}
+            </Text>
+          </Pressable>
+
+          <View style={styles.secureRow}>
+            <Text style={styles.secureIcon}>🔒</Text>
+            <Text style={styles.secureText}>
+              Secure payment powered by Razorpay
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.infoCard}>
+          <Text style={styles.infoTitle}>What this demo covers</Text>
+          {[
+            'Razorpay SDK integration',
+            'Backend order creation',
+            'Payment checkout',
+            'Server-side verification',
+          ].map((item) => (
+            <View key={item} style={styles.infoRow}>
+              <Text style={styles.check}>✓</Text>
+              <Text style={styles.infoText}>{item}</Text>
+            </View>
+          ))}
+        </View>
+
+        <Text style={styles.footer}>
+          Built with React Native Expo & Razorpay
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
   safeArea: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    backgroundColor: '#F5F7FB',
   },
-  heroSection: {
+  container: {
+    padding: 22,
+    paddingBottom: 40,
+  },
+  header: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    gap: 10,
+    marginBottom: 35,
+  },
+  logo: {
+    backgroundColor: '#2563EB',
+    color: '#FFFFFF',
+    fontSize: 23,
+    fontWeight: '800',
+    width: 42,
+    height: 42,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  brand: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#172554',
+  },
+  hero: {
+    marginBottom: 25,
+  },
+  eyebrow: {
+    color: '#2563EB',
+    fontWeight: '700',
+    fontSize: 11,
+    letterSpacing: 1.5,
+    marginBottom: 12,
   },
   title: {
+    fontSize: 30,
+    fontWeight: '800',
+    color: '#172554',
+    lineHeight: 38,
+  },
+  subtitle: {
+    color: '#64748B',
+    fontSize: 14,
+    lineHeight: 22,
+    marginTop: 10,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 22,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  productIcon: {
+    width: 55,
+    height: 55,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 17,
+  },
+  productEmoji: {
+    fontSize: 27,
+  },
+  productTitle: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#172554',
+  },
+  description: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 7,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#E2E8F0',
+    marginVertical: 20,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginVertical: 7,
+  },
+  muted: {
+    color: '#64748B',
+    fontSize: 14,
+  },
+  price: {
+    color: '#334155',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  totalLabel: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#172554',
+  },
+  total: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: '#172554',
+  },
+  payButton: {
+    backgroundColor: '#2563EB',
+    paddingVertical: 17,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 25,
+  },
+  payButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  secureRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 18,
+  },
+  secureIcon: {
+    fontSize: 12,
+  },
+  secureText: {
+    color: '#64748B',
+    fontSize: 11,
+  },
+  infoCard: {
+    marginTop: 22,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+  },
+  infoTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#172554',
+    marginBottom: 15,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 6,
+    gap: 10,
+  },
+  check: {
+    color: '#16A34A',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  infoText: {
+    color: '#475569',
+    fontSize: 13,
+  },
+  footer: {
     textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+    color: '#94A3B8',
+    fontSize: 11,
+    marginTop: 25,
   },
 });
