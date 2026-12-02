@@ -8,7 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import RazorpayCheckout from 'react-native-razorpay';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 const PRODUCT = {
   name: 'Razorpay Integration Demo',
@@ -16,16 +19,111 @@ const PRODUCT = {
   price: 499,
 };
 
+type OrderResponse = {
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+};
+
+function getErrorMessage(error: unknown) {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'description' in error &&
+    typeof error.description === 'string'
+  ) {
+    return error.description;
+  }
+  return error instanceof Error ? error.message : 'An unexpected error occurred.';
+}
+
 export default function HomeScreen() {
   const [loading, setLoading] = useState(false);
 
-  const handlePayment = () => {
+  const handlePayment = async () => {
     if (loading) return;
 
-    Alert.alert(
-      'Payment integration',
-      'Razorpay checkout will be connected after setting up the Node.js backend.'
-    );
+    if (!API_URL) {
+      Alert.alert('Backend URL missing', 'Set EXPO_PUBLIC_API_URL in your root .env.local file.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      let order: OrderResponse;
+      try {
+        const orderResponse = await fetch(`${API_URL}/api/orders`, { method: 'POST' });
+        const orderData = await orderResponse.json();
+        if (!orderResponse.ok) {
+          throw new Error(orderData.error || 'Unable to create a payment order.');
+        }
+        if (
+          typeof orderData.orderId !== 'string' ||
+          typeof orderData.amount !== 'number' ||
+          !Number.isInteger(orderData.amount) ||
+          orderData.amount <= 0 ||
+          typeof orderData.currency !== 'string' ||
+          typeof orderData.keyId !== 'string'
+        ) {
+          throw new Error('The backend returned an invalid order.');
+        }
+        order = orderData;
+      } catch (error) {
+        Alert.alert('Unable to start checkout', getErrorMessage(error));
+        return;
+      }
+
+      let payment: Awaited<ReturnType<typeof RazorpayCheckout.open>>;
+      try {
+        payment = await RazorpayCheckout.open({
+          key: order.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: 'Razorpay Demo',
+          description: PRODUCT.description,
+          order_id: order.orderId,
+          theme: { color: '#2563EB' },
+        });
+      } catch (error) {
+        Alert.alert('Payment not completed', getErrorMessage(error));
+        return;
+      }
+
+      try {
+        if (
+          !payment.razorpay_payment_id ||
+          !payment.razorpay_signature ||
+          (payment.razorpay_order_id && payment.razorpay_order_id !== order.orderId)
+        ) {
+          throw new Error('Checkout returned incomplete or mismatched payment details.');
+        }
+
+        const verifyResponse = await fetch(`${API_URL}/api/payments/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderId: order.orderId,
+            paymentId: payment.razorpay_payment_id,
+            signature: payment.razorpay_signature,
+          }),
+        });
+        const verification = await verifyResponse.json();
+        if (!verifyResponse.ok || verification.verified !== true) {
+          throw new Error(verification.error || 'The server could not verify this payment.');
+        }
+
+        Alert.alert('Payment verified', `Payment ID: ${verification.paymentId}`);
+      } catch (error) {
+        Alert.alert(
+          'Payment submitted, verification pending',
+          `${getErrorMessage(error)} Do not retry yet; check the payment status with your backend or Razorpay Dashboard.`
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
