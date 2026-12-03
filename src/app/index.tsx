@@ -77,11 +77,6 @@ const handlePayment = async () => {
       name: 'Razorpay Expo Demo',
       description: 'Payment for demo product',
       order_id: orderData.orderId,
-      prefill: {
-        name: 'Test Customer',
-        email: 'test@example.com',
-        contact: '9999999999',
-      },
       theme: {
         color: '#2563EB',
       },
